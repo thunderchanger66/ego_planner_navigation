@@ -10,7 +10,7 @@ from quadrotor_msgs.msg import PositionCommand
 from rclpy.node import Node
 from rcl_interfaces.msg import SetParametersResult
 from rclpy.executors import ExternalShutdownException
-from rclpy.qos import QoSProfile, ReliabilityPolicy
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from std_msgs.msg import String
 
 from controller.msg import DesiredState
@@ -57,8 +57,10 @@ class EgoPositionCommandAdapter(Node):
 
         self.publisher = self.create_publisher(
             DesiredState, self.get_parameter('desired_state_topic').value, 20)
+        # Alignment is published once; a mission may subscribe after it completes.
         self.status_pub = self.create_publisher(
-            String, self.get_parameter('status_topic').value, 10)
+            String, self.get_parameter('status_topic').value,
+            QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
         self.create_subscription(
             Odometry, self.get_parameter('odom_topic').value, self.odom_callback, 20)
         px4_qos = QoSProfile(depth=10, reliability=ReliabilityPolicy.BEST_EFFORT)

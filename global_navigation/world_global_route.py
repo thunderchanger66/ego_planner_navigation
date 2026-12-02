@@ -3,6 +3,8 @@
 
 import argparse
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+from copy import copy
 import heapq
 import math
 from pathlib import Path
@@ -60,6 +62,12 @@ def should_replan_blocked_route(now, blocked_since, last_progress,
     return (idle_time >= BLOCKED_REPLAN_DELAY and
             (speed <= STALLED_SPEED or idle_time >= MAX_NO_PROGRESS_TIME) and
             now - last_attempt >= BLOCKED_REPLAN_DELAY)
+
+
+def progress_step(previous_distance):
+    # A 0.15 m step is too coarse for a ~0.25 m waypoint near the arrival
+    # radius: a correctly moving EGO spline looks stalled while it settles.
+    return min(GOAL_PROGRESS_STEP, max(0.025, 0.20 * previous_distance))
 
 
 def explain_route_error(error):
@@ -168,6 +176,11 @@ class StaticGrid:
                                    axis=0, return_index=True)
         self.display_points = visible[display_ids].astype(np.float32)
         self.surface_count = len(self.static_points)
+
+    def planning_snapshot(self):
+        # Live updates replace these arrays, never mutate them. The built VTK
+        # locator supports concurrent read queries; caches are search-worker only.
+        return copy(self)
 
     def index(self, point):
         return self.search_index(point, RESOLUTION)
@@ -361,10 +374,25 @@ class StaticGrid:
         return result
 
     def route(self, start, goal, world_to_lidar=None, transit_floor=None):
-        started = time.perf_counter()
-        deadline = started + MAX_SEARCH_SECONDS
-        self.last_route_stats = None
         start, goal = np.asarray(start, dtype=float), np.asarray(goal, dtype=float)
+        deadline = time.perf_counter() + MAX_SEARCH_SECONDS
+        try:
+            return self._route(start, goal, world_to_lidar, transit_floor, deadline)
+        except ValueError as error:
+            if (transit_floor is None or start[2] >= transit_floor or
+                    str(error) != 'no global route through the known free space'):
+                raise
+        # A valid low inspection stop can sit below a pipe or shelf. In that
+        # case there may be no edge that climbs immediately to the transit
+        # floor. Permit a collision-checked exit, penalizing low traversal
+        # without changing the occupied voxels or hard flight limits.
+        return self._route(start, goal, world_to_lidar, None, deadline,
+                           preferred_floor=transit_floor)
+
+    def _route(self, start, goal, world_to_lidar, transit_floor, deadline,
+               preferred_floor=None):
+        started = time.perf_counter()
+        self.last_route_stats = None
         if world_to_lidar is not None:
             for name, point in (('start', start), ('goal', goal)):
                 in_lidar = transform(world_to_lidar, point)
@@ -384,26 +412,25 @@ class StaticGrid:
                 raise ValueError('global search exceeded time budget')
             lower = np.maximum(LOWER, np.minimum(start, goal) - margin)
             upper = np.minimum(UPPER, np.maximum(start, goal) + margin)
-            # transit_floor is supplied only for the dedicated return-to-home
-            # approach leg; ordinary inspection legs keep their validated route.
             for pitch in (COARSE_RESOLUTION, RESOLUTION):
                 route, count = self.search_route(
                     start, goal, pitch, world_to_lidar, (lower, upper), deadline,
-                    transit_floor)
+                    transit_floor, preferred_floor)
                 total_expanded += count
                 if route is not None:
                     if pitch != RESOLUTION:
-                        route = self.refine_route(route, world_to_lidar)
+                        route = self.refine_route(route, world_to_lidar, transit_floor)
                     self.last_route_stats = {'seconds': time.perf_counter() - started,
                                              'expanded': total_expanded, 'direct': False,
-                                             'resolution': pitch}
+                                             'resolution': pitch,
+                                             'low_egress': preferred_floor is not None}
                     return route
             if np.array_equal(lower, LOWER) and np.array_equal(upper, UPPER):
                 break
             margin *= 2
         raise ValueError('no global route through the known free space')
 
-    def refine_route(self, route, world_to_lidar=None):
+    def refine_route(self, route, world_to_lidar=None, transit_floor=None):
         """Shorten coarse-route turns while retaining collision checks."""
         if len(route) <= 2:
             return route
@@ -425,7 +452,8 @@ class StaticGrid:
             for offset in neighborhood:
                 candidate_cell = tuple(cell[d] + offset[d] for d in range(3))
                 candidate = self.center(candidate_cell)
-                if self.index(candidate) is None:
+                if (self.index(candidate) is None or
+                        (transit_floor is not None and candidate[2] < transit_floor)):
                     continue
                 cost = (np.linalg.norm(previous - candidate) +
                         np.linalg.norm(following - candidate))
@@ -444,7 +472,7 @@ class StaticGrid:
         return result
 
     def search_route(self, start, goal, pitch, world_to_lidar=None,
-                     bounds=None, deadline=None, transit_floor=None):
+                     bounds=None, deadline=None, transit_floor=None, preferred_floor=None):
         """Search a six-connected grid inside a gradually expanded local region."""
         s, g = self.search_index(start, pitch), self.search_index(goal, pitch)
         if s == g:
@@ -522,6 +550,8 @@ class StaticGrid:
                         not self.edge_free(departure, arrival, world_to_lidar)):
                     continue
                 ncost = cost + pitch
+                if preferred_floor is not None and arrival[2] < preferred_floor:
+                    ncost += pitch
                 if ncost + 1e-8 < best.get(nxt, float('inf')):
                     best[nxt] = ncost
                     parent[nxt] = node
@@ -581,6 +611,8 @@ def ros_node(grid):
             self.static_cloud_ready = False
             self.candidates = deque(maxlen=8)
             self.pending_goal = None
+            self.search_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='global-route')
+            self.route_search = None
             self.selected_goal = None
             self.final_goal_world = None
             self.route_points = []
@@ -862,17 +894,10 @@ def ros_node(grid):
                 self.report('选点被拒绝：坐标含无效数值')
                 return
             if (self.selected_goal is not None and
-                    (self.pending_goal is not None or self.next_sent) and
+                    (self.pending_goal is not None or self.route_search is not None or self.next_sent) and
                     np.linalg.norm(goal - self.selected_goal) < 1e-4):
                 return
-            if (self.selected_goal is not None and
-                    (self.pending_goal is not None or self.next_sent) and
-                    np.linalg.norm(goal - self.selected_goal) < 1e-4):
-                return
-            if (self.selected_goal is not None and
-                    (self.pending_goal is not None or self.next_sent) and
-                    np.linalg.norm(goal - self.selected_goal) < 1e-4):
-                return
+            self.cancel_search()
             self.clear_handoff_checks()
             self.selected_goal = goal
             self.show_selected_goal('SELECTED')
@@ -885,6 +910,7 @@ def ros_node(grid):
             self.report(f'收到选点 lidar：x={goal[0]:.2f}, y={goal[1]:.2f}, z={goal[2]:.2f} m；正在检查路线')
 
         def on_cancel(self, _message):
+            self.cancel_search()
             self.pending_goal = None
             self.route_points = []
             self.next_index = 0
@@ -892,6 +918,57 @@ def ros_node(grid):
             if self.world_to_lidar is not None:
                 self.publish_path()
             self.report('视点任务结束，全局路线已取消')
+
+        def cancel_search(self):
+            if self.route_search is not None:
+                self.route_search[0].cancel()
+                self.route_search = None
+
+        def start_search(self, current_world, goal_world, reason=None):
+            snapshot = self.grid.planning_snapshot()
+            transform_snapshot = self.world_to_lidar.copy()
+            returning = (self.home_world_xy is not None and
+                         np.linalg.norm(goal_world[:2] - self.home_world_xy) <= 0.30 and
+                         goal_world[2] >= MIN_ELEVATED_TRANSIT_Z_M)
+
+            def search():
+                route = snapshot.route(current_world, goal_world, transform_snapshot,
+                    transit_floor=MIN_ELEVATED_TRANSIT_Z_M if returning else None)
+                return route, snapshot.last_route_stats
+
+            self.route_search = (self.search_executor.submit(search), goal_world, reason)
+
+        def finish_search(self):
+            future, goal_world, reason = self.route_search
+            if not future.done():
+                return False
+            self.route_search = None
+            try:
+                route, stats = future.result()
+            except ValueError as error:
+                self.show_selected_goal('REJECTED' if reason is None else 'BLOCKED')
+                self.clear_handoff_checks()
+                prefix = '选点不可达' if reason is None else '停滞后重算全局路线失败'
+                self.report(f'{prefix}：{explain_route_error(error)}')
+                return False
+            self.final_goal_world = goal_world
+            self.route_points = route
+            self.next_index = 1
+            self.next_sent = False
+            self.blocked_since = None
+            self.last_goal_progress = time.monotonic()
+            self.progress_reference_distance = float('inf')
+            self.publish_path()
+            self.show_selected_goal('ROUTING')
+            length = sum(np.linalg.norm(b - a) for a, b in zip(route, route[1:]))
+            method = '直达' if stats['direct'] else f'{stats["resolution"]:.1f} 米网格'
+            if stats.get('low_egress'):
+                method += '，低位避障脱离'
+            prefix = '路线可行' if reason is None else f'{reason}，已重新规划'
+            self.report(f'{prefix}：{len(route)-1} 段，约 {length:.1f} m；'
+                        f'全局规划 {stats["seconds"]:.2f} 秒（{method}），'
+                        f'搜索 {stats["expanded"]} 个网格')
+            return True
 
         def send_next(self):
             if self.next_index >= len(self.route_points): return
@@ -938,43 +1015,12 @@ def ros_node(grid):
             lidar_to_world = np.linalg.inv(self.world_to_lidar)
             current_world = transform(lidar_to_world, current_lidar)
             if self.pending_goal is not None:
-                try:
-                    goal_world = transform(lidar_to_world, self.pending_goal)
-                    returning_to_home = (
-                        self.home_world_xy is not None and
-                        np.linalg.norm(goal_world[:2] - self.home_world_xy) <= 0.30 and
-                        goal_world[2] >= MIN_ELEVATED_TRANSIT_Z_M)
-                    route = self.grid.route(
-                        current_world, goal_world, self.world_to_lidar,
-                        transit_floor=(MIN_ELEVATED_TRANSIT_Z_M
-                                       if returning_to_home else None))
-                except ValueError as error:
-                    self.show_selected_goal('REJECTED')
-                    self.clear_handoff_checks()
-                    detail = ''
-                    if str(error) == 'current position is outside free global space':
-                        clearance = math.sqrt(self.grid.static_clearance_sq(current_world))
-                        detail = (f'；当前位置 ({current_world[0]:.2f}, '
-                                  f'{current_world[1]:.2f}, {current_world[2]:.2f})，'
-                                  f'静态距离 {clearance:.3f} m / 要求 {REQUIRED_CLEARANCE:.3f} m，'
-                                  f'实时地图占据：{"是" if self.grid.live_blocked(current_world) else "否"}')
-                    self.report(f'选点不可达：{explain_route_error(error)}{detail}')
-                    self.pending_goal = None
-                    return
+                goal_world = transform(lidar_to_world, self.pending_goal)
                 self.pending_goal = None
-                self.final_goal_world = goal_world
-                self.route_points = route
-                self.next_index = 1
-                self.next_sent = False
-                self.publish_path()
-                length = sum(np.linalg.norm(b-a) for a,b in zip(route,route[1:]))
-                self.show_selected_goal('ROUTING')
-                stats = self.grid.last_route_stats
-                method = ('直达' if stats['direct'] else
-                          f'{stats["resolution"]:.1f} 米网格')
-                self.report(f'路线可行：{len(route)-1} 段，约 {length:.1f} m；'
-                            f'全局规划 {stats["seconds"]:.2f} 秒（{method}），'
-                            f'搜索 {stats["expanded"]} 个网格；开始飞行')
+                self.start_search(current_world, goal_world)
+                return
+            if self.route_search is not None and not self.finish_search():
+                return
             if not self.route_points or self.next_index >= len(self.route_points):
                 return
             # Choose a collision-free handoff only before issuing a waypoint.
@@ -997,9 +1043,22 @@ def ros_node(grid):
                 self.route_points[self.next_index])
             target_distance = np.linalg.norm(
                 current_world - self.route_points[self.next_index])
-            if target_distance <= self.progress_reference_distance - GOAL_PROGRESS_STEP:
+            if target_distance <= self.progress_reference_distance - progress_step(
+                    self.progress_reference_distance):
                 self.progress_reference_distance = target_distance
                 self.last_goal_progress = now
+            v = self.odom.twist.twist.linear
+            speed = math.sqrt(v.x*v.x + v.y*v.y + v.z*v.z)
+            current_free = self.grid.point_free(current_world)
+            if (self.next_sent and not target_blocked and current_free and
+                    target_distance < GOAL_ARRIVAL_TOLERANCE_M and speed <= ROUTE_HANDOFF_MAX_SPEED):
+                self.next_index += 1
+                self.next_sent = False
+                if self.next_index == len(self.route_points):
+                    self.clear_handoff_checks()
+                    self.show_selected_goal('ARRIVED')
+                    self.report('已到达所选终点；终点标记保留至下次选点')
+                return
             blocked = not self.grid.line_free(
                 current_world, self.route_points[self.next_index], self.world_to_lidar)
             if not blocked and not target_blocked:
@@ -1009,60 +1068,24 @@ def ros_node(grid):
                     self.blocked_since = now
                     self.report('当前途经点被占据，立即重算路线' if target_blocked else
                                 '当前途经点直线受阻；EGO 正在局部避障，持续停滞后才重算全局路线')
-                v = self.odom.twist.twist.linear
-                speed = math.sqrt(v.x*v.x + v.y*v.y + v.z*v.z)
+                if self.next_sent and not current_free:
+                    # The global planner cannot certify a new start here.
+                    # Do not replace EGO's active, independently checked
+                    # trajectory while it is approaching its certified goal.
+                    return
                 if ((target_blocked and
                      now - self.last_replan_attempt >= BLOCKED_REPLAN_DELAY) or
                     should_replan_blocked_route(
                         now, self.blocked_since, self.last_goal_progress,
                         speed, self.last_replan_attempt)):
                     self.last_replan_attempt = now
-                    try:
-                        returning_to_home = (
-                            self.home_world_xy is not None and
-                            np.linalg.norm(self.final_goal_world[:2] -
-                                           self.home_world_xy) <= 0.30 and
-                            self.final_goal_world[2] >= MIN_ELEVATED_TRANSIT_Z_M)
-                        route = self.grid.route(
-                            current_world, self.final_goal_world, self.world_to_lidar,
-                            transit_floor=(MIN_ELEVATED_TRANSIT_Z_M
-                                           if returning_to_home else None))
-                    except ValueError as error:
-                        self.show_selected_goal('BLOCKED')
-                        self.report(f'停滞后重算全局路线失败：{explain_route_error(error)}')
-                        return
-                    self.route_points = route
-                    self.next_index = 1
-                    self.next_sent = False
-                    self.blocked_since = None
-                    self.publish_path()
-                    self.show_selected_goal('ROUTING')
-                    stats = self.grid.last_route_stats
-                    method = ('直达' if stats['direct'] else
-                              f'{stats["resolution"]:.1f} 米网格')
-                    reason = ('途经点占据' if target_blocked else '持续受阻且停滞')
-                    self.report(f'{reason}，已重新规划：{len(route)-1} 段；'
-                                f'用时 {stats["seconds"]:.2f} 秒（{method}），'
-                                f'搜索 {stats["expanded"]} 个网格')
-                    target_blocked = not self.grid.point_free(
-                        self.route_points[self.next_index])
+                    reason = '途经点占据' if target_blocked else '持续受阻且停滞'
+                    self.start_search(current_world, self.final_goal_world, reason)
+                    return
             if target_blocked:
                 return
             if not self.next_sent:
-                self.send_next()
-                return
-            velocity = self.odom.twist.twist.linear
-            speed = math.sqrt(velocity.x * velocity.x + velocity.y * velocity.y +
-                              velocity.z * velocity.z)
-            if (np.linalg.norm(current_world-self.route_points[self.next_index]) <
-                    GOAL_ARRIVAL_TOLERANCE_M and speed <= ROUTE_HANDOFF_MAX_SPEED):
-                self.next_index += 1
-                self.next_sent = False
-                if self.next_index == len(self.route_points):
-                    self.clear_handoff_checks()
-                    self.show_selected_goal('ARRIVED')
-                    self.report('已到达所选终点；终点标记保留至下次选点')
-                else:
+                if not blocked:
                     self.send_next()
 
     rclpy.init()
@@ -1072,6 +1095,8 @@ def ros_node(grid):
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
+        node.cancel_search()
+        node.search_executor.shutdown(wait=True, cancel_futures=True)
         node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()

@@ -295,6 +295,46 @@ def test_px4_timestamp_rebase_during_tracking(ros_graph):
         _stop(process)
 
 
+def test_reference_alignment_is_discoverable_by_late_subscriber(ros_graph):
+    """The mission can start after alignment, before any EGO command exists."""
+    node, executor = ros_graph
+    root = f'/reference_adapter_test_{uuid.uuid4().hex}'
+    status_topic = f'{root}/status'
+    lio_pub = node.create_publisher(Odometry, f'{root}/lio', 10)
+    local_pub = node.create_publisher(VehicleLocalPosition, f'{root}/local', SENSOR_QOS)
+    initial, late = [], []
+    early_sub = node.create_subscription(String, status_topic, initial.append, 10)
+    adapter = _start('ego_position_command_adapter', {
+        'odom_topic': f'{root}/lio', 'px4_local_position_topic': f'{root}/local',
+        'status_topic': status_topic, 'command_topic': f'{root}/cmd',
+        'desired_state_topic': f'{root}/desired',
+    })
+
+    def publish_state():
+        lio = Odometry()
+        lio.header.frame_id = 'lidar'
+        lio.pose.pose.orientation.w = 1.0
+        lio_pub.publish(lio)
+        position = VehicleLocalPosition()
+        position.timestamp = time.monotonic_ns() // 1000
+        position.xy_valid = position.z_valid = True
+        position.v_xy_valid = position.v_z_valid = True
+        local_pub.publish(position)
+
+    try:
+        _wait(executor, lambda: early_sub.get_publisher_count() == 1)
+        _wait(executor, lambda: bool(initial), publish_state)
+        assert initial[-1].data == 'aligned_waiting_for_ego_command'
+        node.destroy_subscription(early_sub)
+        node.create_subscription(String, status_topic, late.append, QoSProfile(
+            depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+        # Do not publish any more inputs: the status must come from DDS history.
+        _wait(executor, lambda: bool(late))
+        assert late[-1].data == 'aligned_waiting_for_ego_command'
+    finally:
+        _stop(adapter)
+
+
 def test_odometry_and_reference_survive_px4_timestamp_rebase(ros_graph):
     """Transport clock change must neither stop EKF input nor move the lidar origin."""
     node, executor = ros_graph
