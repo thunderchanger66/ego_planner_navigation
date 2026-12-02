@@ -14,13 +14,32 @@ def generate_launch_description():
     
     odometry_topic = LaunchConfiguration('odometry_topic', default='odom')
     cloud_topic = LaunchConfiguration('cloud_topic', default='cloud')
+    static_cloud_topic = LaunchConfiguration('static_cloud_topic', default='/inspection/ego_static_cloud')
+    static_cloud_topic = LaunchConfiguration('static_cloud_topic', default='/inspection/ego_static_cloud')
     max_vel = LaunchConfiguration('max_vel', default=2.0)
-    max_acc = LaunchConfiguration('max_acc', default=3.0)
-    max_jerk = LaunchConfiguration('max_jerk', default=4.0)
+    max_acc = LaunchConfiguration('max_acc', default=0.8)
+    max_jerk = LaunchConfiguration('max_jerk', default=2.0)
     lambda_smooth = LaunchConfiguration('lambda_smooth', default=2.0)
     planning_horizon = LaunchConfiguration('planning_horizon', default=7.5)
     obstacle_inflation = LaunchConfiguration('obstacle_inflation', default=0.45)
     collision_clearance = LaunchConfiguration('collision_clearance', default=0.65)
+    replan_defaults = {
+        'replan_switch_lead_sec': '0.20',
+        'replan_max_switch_lateness_sec': '0.04',
+        'replan_max_state_age_sec': '0.30',
+        'replan_max_prediction_sec': '0.45',
+        'replan_max_map_age_sec': '0.50',
+        'replan_max_switch_position_error': '0.20',
+        'replan_max_switch_velocity_error': '0.40',
+    }
+    replan_args = {key: LaunchConfiguration(key) for key in replan_defaults}
+    replan_switch_lead_sec = LaunchConfiguration('replan_switch_lead_sec', default='0.20')
+    replan_max_switch_lateness_sec = LaunchConfiguration('replan_max_switch_lateness_sec', default='0.04')
+    replan_max_state_age_sec = LaunchConfiguration('replan_max_state_age_sec', default='0.30')
+    replan_max_prediction_sec = LaunchConfiguration('replan_max_prediction_sec', default='0.45')
+    replan_max_map_age_sec = LaunchConfiguration('replan_max_map_age_sec', default='0.50')
+    replan_max_switch_position_error = LaunchConfiguration('replan_max_switch_position_error', default='0.20')
+    replan_max_switch_velocity_error = LaunchConfiguration('replan_max_switch_velocity_error', default='0.40')
     min_flight_height = LaunchConfiguration('min_flight_height', default=0.25)
     goal_tolerance = LaunchConfiguration('goal_tolerance', default=0.20)
     
@@ -52,6 +71,8 @@ def generate_launch_description():
     map_size_z_arg = DeclareLaunchArgument('map_size_z_', default_value=map_size_z, description='Map size along Z')
     odometry_topic_arg = DeclareLaunchArgument('odometry_topic', default_value=odometry_topic, description='Odometry topic')
     cloud_topic_arg = DeclareLaunchArgument('cloud_topic', default_value=cloud_topic, description='Point cloud topic')
+    static_cloud_topic_arg = DeclareLaunchArgument('static_cloud_topic', default_value=static_cloud_topic, description='Static obstacle cloud topic')
+    static_cloud_topic_arg = DeclareLaunchArgument('static_cloud_topic', default_value=static_cloud_topic, description='Static obstacle cloud topic')
     max_vel_arg = DeclareLaunchArgument('max_vel', default_value=max_vel, description='Maximum velocity')
     max_acc_arg = DeclareLaunchArgument('max_acc', default_value=max_acc, description='Maximum acceleration')
     max_jerk_arg = DeclareLaunchArgument('max_jerk', default_value=max_jerk, description='Maximum jerk')
@@ -114,12 +135,28 @@ def generate_launch_description():
             
             ('grid_map/odom', [odometry_topic]),
             ('grid_map/cloud', [cloud_topic]),
+            ('grid_map/static_cloud', [static_cloud_topic]),
+            ('grid_map/static_cloud', [static_cloud_topic]),
             ('grid_map/occupancy_inflate', ['drone_', drone_id, '_grid/grid_map/occupancy_inflate'])
         ],
         parameters=[
             {"use_sim_time": use_sim_time},
             {"planning_frame": planning_frame},
             {'fsm/wait_for_stable_px4': wait_for_stable_px4},
+            {'replan/switch_lead_sec': replan_args['replan_switch_lead_sec']},
+            {'replan/max_switch_lateness_sec': replan_args['replan_max_switch_lateness_sec']},
+            {'replan/max_state_age_sec': replan_args['replan_max_state_age_sec']},
+            {'replan/max_prediction_sec': replan_args['replan_max_prediction_sec']},
+            {'replan/max_map_age_sec': replan_args['replan_max_map_age_sec']},
+            {'replan/max_switch_position_error': replan_args['replan_max_switch_position_error']},
+            {'replan/max_switch_velocity_error': replan_args['replan_max_switch_velocity_error']},
+            {'replan/switch_lead_sec': replan_switch_lead_sec},
+            {'replan/max_switch_lateness_sec': replan_max_switch_lateness_sec},
+            {'replan/max_state_age_sec': replan_max_state_age_sec},
+            {'replan/max_prediction_sec': replan_max_prediction_sec},
+            {'replan/max_map_age_sec': replan_max_map_age_sec},
+            {'replan/max_switch_position_error': replan_max_switch_position_error},
+            {'replan/max_switch_velocity_error': replan_max_switch_velocity_error},
             {'fsm/flight_type': flight_type},
             {'fsm/thresh_replan_time': 1.0},
             {'fsm/thresh_no_replan_meter': 1.0},
@@ -214,6 +251,21 @@ def generate_launch_description():
     ld.add_action(map_size_z_arg)
     ld.add_action(odometry_topic_arg)
     ld.add_action(cloud_topic_arg)
+    ld.add_action(static_cloud_topic_arg)
+    ld.add_action(DeclareLaunchArgument('replan_prediction_enabled', default_value='false'))
+    ld.add_action(DeclareLaunchArgument('replan_prediction_model', default_value='cv'))
+    for name, value in replan_args.items():
+        ld.add_action(DeclareLaunchArgument(name, default_value=replan_defaults[name]))
+    ld.add_action(static_cloud_topic_arg)
+    for name, value in (
+        ('replan_switch_lead_sec', replan_switch_lead_sec),
+        ('replan_max_switch_lateness_sec', replan_max_switch_lateness_sec),
+        ('replan_max_state_age_sec', replan_max_state_age_sec),
+        ('replan_max_prediction_sec', replan_max_prediction_sec),
+        ('replan_max_map_age_sec', replan_max_map_age_sec),
+        ('replan_max_switch_position_error', replan_max_switch_position_error),
+        ('replan_max_switch_velocity_error', replan_max_switch_velocity_error)):
+        ld.add_action(DeclareLaunchArgument(name, default_value=value))
     ld.add_action(max_vel_arg)
     ld.add_action(max_acc_arg)
     ld.add_action(max_jerk_arg)

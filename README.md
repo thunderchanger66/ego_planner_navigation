@@ -29,6 +29,8 @@ source install/setup.bash
 ros2 launch controller bringup.launch.py start_rviz:=true
 ```
 
+本仓库的 `controller bringup` 默认也会启动全局路线节点：RViz 或 `manual_goal` 发到 `/goal_pose`，由全局节点检查静态地图和实时障碍，再把途经点发给 EGO。RViz 显示静态地图和全局路线。只测试 EGO 时可以传 `start_global_route:=false`；使用外部全局路线节点的巡检入口传 `goal_topic:=/inspection/ego_goal`，此时默认不再启动第二个全局节点。
+
 完整 inspection 工作流从 `/home/thunder/inspection_ws/start_sim.sh` 启动仿真、重定位和导航，再用 `/home/thunder/inspection_ws/run.sh` 生成并执行任务。其说明见 `/home/thunder/inspection_ws/README.md`。单独使用导航时，可用 `controller manual_goal` 发布 `lidar` 坐标目标。
 
 真实飞行前必须验证坐标变换、PX4 外部视觉融合、推力参数、Offboard failsafe 和起飞保护；SITL 验证不等于真机验证。

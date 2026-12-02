@@ -1,0 +1,122 @@
+[
+  {
+    "run": "quadrotor_cv_goal_update_rep1",
+    "goal_update_sent": true,
+    "accepted_plans": 1,
+    "p2_offers": 0,
+    "p2_active": false,
+    "switch_ep_m": null,
+    "switch_ev_mps": null,
+    "first_offer_ros_and_steady": null,
+    "safety_stop": false,
+    "source_log": "test/experiments/2026-11-30_ego_codex/repeated_b2/quadrotor_cv_goal_update_rep1/quadrotor_sitl/bringup.log"
+  },
+  {
+    "run": "quadrotor_cv_goal_update_rep10",
+    "goal_update_sent": true,
+    "accepted_plans": 1,
+    "p2_offers": 0,
+    "p2_active": false,
+    "switch_ep_m": null,
+    "switch_ev_mps": null,
+    "first_offer_ros_and_steady": null,
+    "safety_stop": false,
+    "source_log": "test/experiments/2026-11-30_ego_codex/repeated_b2/quadrotor_cv_goal_update_rep10/quadrotor_sitl/bringup.log"
+  },
+  {
+    "run": "quadrotor_cv_goal_update_rep2",
+    "goal_update_sent": true,
+    "accepted_plans": 1,
+    "p2_offers": 0,
+    "p2_active": false,
+    "switch_ep_m": null,
+    "switch_ev_mps": null,
+    "first_offer_ros_and_steady": null,
+    "safety_stop": false,
+    "source_log": "test/experiments/2026-11-30_ego_codex/repeated_b2/quadrotor_cv_goal_update_rep2/quadrotor_sitl/bringup.log"
+  },
+  {
+    "run": "quadrotor_cv_goal_update_rep3",
+    "goal_update_sent": true,
+    "accepted_plans": 1,
+    "p2_offers": 0,
+    "p2_active": false,
+    "switch_ep_m": null,
+    "switch_ev_mps": null,
+    "first_offer_ros_and_steady": null,
+    "safety_stop": false,
+    "source_log": "test/experiments/2026-11-30_ego_codex/repeated_b2/quadrotor_cv_goal_update_rep3/quadrotor_sitl/bringup.log"
+  },
+  {
+    "run": "quadrotor_cv_goal_update_rep4",
+    "goal_update_sent": true,
+    "accepted_plans": 1,
+    "p2_offers": 0,
+    "p2_active": false,
+    "switch_ep_m": null,
+    "switch_ev_mps": null,
+    "first_offer_ros_and_steady": null,
+    "safety_stop": false,
+    "source_log": "test/experiments/2026-11-30_ego_codex/repeated_b2/quadrotor_cv_goal_update_rep4/quadrotor_sitl/bringup.log"
+  },
+  {
+    "run": "quadrotor_cv_goal_update_rep5",
+    "goal_update_sent": true,
+    "accepted_plans": 1,
+    "p2_offers": 0,
+    "p2_active": false,
+    "switch_ep_m": null,
+    "switch_ev_mps": null,
+    "first_offer_ros_and_steady": null,
+    "safety_stop": false,
+    "source_log": "test/experiments/2026-11-30_ego_codex/repeated_b2/quadrotor_cv_goal_update_rep5/quadrotor_sitl/bringup.log"
+  },
+  {
+    "run": "quadrotor_cv_goal_update_rep6",
+    "goal_update_sent": true,
+    "accepted_plans": 1,
+    "p2_offers": 0,
+    "p2_active": false,
+    "switch_ep_m": null,
+    "switch_ev_mps": null,
+    "first_offer_ros_and_steady": null,
+    "safety_stop": false,
+    "source_log": "test/experiments/2026-11-30_ego_codex/repeated_b2/quadrotor_cv_goal_update_rep6/quadrotor_sitl/bringup.log"
+  },
+  {
+    "run": "quadrotor_cv_goal_update_rep7",
+    "goal_update_sent": true,
+    "accepted_plans": 1,
+    "p2_offers": 0,
+    "p2_active": false,
+    "switch_ep_m": null,
+    "switch_ev_mps": null,
+    "first_offer_ros_and_steady": null,
+    "safety_stop": false,
+    "source_log": "test/experiments/2026-11-30_ego_codex/repeated_b2/quadrotor_cv_goal_update_rep7/quadrotor_sitl/bringup.log"
+  },
+  {
+    "run": "quadrotor_cv_goal_update_rep8",
+    "goal_update_sent": true,
+    "accepted_plans": 1,
+    "p2_offers": 0,
+    "p2_active": false,
+    "switch_ep_m": null,
+    "switch_ev_mps": null,
+    "first_offer_ros_and_steady": null,
+    "safety_stop": false,
+    "source_log": "test/experiments/2026-11-30_ego_codex/repeated_b2/quadrotor_cv_goal_update_rep8/quadrotor_sitl/bringup.log"
+  },
+  {
+    "run": "quadrotor_cv_goal_update_rep9",
+    "goal_update_sent": true,
+    "accepted_plans": 1,
+    "p2_offers": 0,
+    "p2_active": false,
+    "switch_ep_m": null,
+    "switch_ev_mps": null,
+    "first_offer_ros_and_steady": null,
+    "safety_stop": false,
+    "source_log": "test/experiments/2026-11-30_ego_codex/repeated_b2/quadrotor_cv_goal_update_rep9/quadrotor_sitl/bringup.log"
+  }
+]

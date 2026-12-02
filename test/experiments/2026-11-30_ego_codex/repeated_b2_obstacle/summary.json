@@ -1,0 +1,10 @@
+{
+  "attempts": 10,
+  "injection_ok": 10,
+  "offers": 0,
+  "active": 0,
+  "active_rate": 0.0,
+  "safety_stops": 0,
+  "ep_mean_m": null,
+  "ev_mean_mps": null
+}

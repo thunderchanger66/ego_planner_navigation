@@ -1,0 +1,31 @@
+{
+  "bag": "test/experiments/2026-11-30_ego_codex/repeated_default/quadrotor_sitl_rep3/quadrotor_sitl/rosbag",
+  "desired_topic_type": "controller/msg/DesiredState",
+  "actual_topic_type": "px4_msgs/msg/VehicleLocalPosition",
+  "valid_aligned_samples": 687,
+  "aligned_duration_sec": 13.787534236907959,
+  "tracking_rmse_3d_m": 0.07275667763824514,
+  "tracking_p95_3d_m": 0.14362760681329603,
+  "tracking_max_3d_m": 0.18791093458668687,
+  "final_reference_position_error_m": 0.021504241864745827,
+  "final_target_position_error_m": 0.030630131888760476,
+  "final_target_position_ned_m": [
+    -4.0014,
+    3.9913,
+    -0.6138
+  ],
+  "lidar_to_ned_translation_m": [
+    -0.0014,
+    -0.0087,
+    -0.1138
+  ],
+  "reference_speed_peak_mps": 1.4844703522435707,
+  "actual_speed_peak_mps": 1.657543277424475,
+  "reference_acceleration_peak_mps2": 0.9298514337697791,
+  "reference_jerk_peak_mps3": 3.6085097920464637,
+  "controller_saturation_time_fraction": 0.0,
+  "obstacle_truth_min_distance_m": null,
+  "tracking_frame": "px4_local_ned",
+  "alignment": "linear interpolation of DesiredState at PX4 local-position rosbag receive timestamps",
+  "reference_derivatives": "max exact B-spline derivative control-point norms from raw Bspline messages"
+}

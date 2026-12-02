@@ -1,0 +1,102 @@
+[
+  {
+    "run": "legacy_cv_obstacle_rep1",
+    "injection_ok": true,
+    "offers": 0,
+    "active": false,
+    "ep_m": null,
+    "ev_mps": null,
+    "safety_stop": false,
+    "source": "test/experiments/2026-11-30_ego_codex/repeated_b2_obstacle/legacy_cv_obstacle_rep1/legacy_norm/bringup.log"
+  },
+  {
+    "run": "legacy_cv_obstacle_rep10",
+    "injection_ok": true,
+    "offers": 0,
+    "active": false,
+    "ep_m": null,
+    "ev_mps": null,
+    "safety_stop": false,
+    "source": "test/experiments/2026-11-30_ego_codex/repeated_b2_obstacle/legacy_cv_obstacle_rep10/legacy_norm/bringup.log"
+  },
+  {
+    "run": "legacy_cv_obstacle_rep2",
+    "injection_ok": true,
+    "offers": 0,
+    "active": false,
+    "ep_m": null,
+    "ev_mps": null,
+    "safety_stop": false,
+    "source": "test/experiments/2026-11-30_ego_codex/repeated_b2_obstacle/legacy_cv_obstacle_rep2/legacy_norm/bringup.log"
+  },
+  {
+    "run": "legacy_cv_obstacle_rep3",
+    "injection_ok": true,
+    "offers": 0,
+    "active": false,
+    "ep_m": null,
+    "ev_mps": null,
+    "safety_stop": false,
+    "source": "test/experiments/2026-11-30_ego_codex/repeated_b2_obstacle/legacy_cv_obstacle_rep3/legacy_norm/bringup.log"
+  },
+  {
+    "run": "legacy_cv_obstacle_rep4",
+    "injection_ok": true,
+    "offers": 0,
+    "active": false,
+    "ep_m": null,
+    "ev_mps": null,
+    "safety_stop": false,
+    "source": "test/experiments/2026-11-30_ego_codex/repeated_b2_obstacle/legacy_cv_obstacle_rep4/legacy_norm/bringup.log"
+  },
+  {
+    "run": "legacy_cv_obstacle_rep5",
+    "injection_ok": true,
+    "offers": 0,
+    "active": false,
+    "ep_m": null,
+    "ev_mps": null,
+    "safety_stop": false,
+    "source": "test/experiments/2026-11-30_ego_codex/repeated_b2_obstacle/legacy_cv_obstacle_rep5/legacy_norm/bringup.log"
+  },
+  {
+    "run": "legacy_cv_obstacle_rep6",
+    "injection_ok": true,
+    "offers": 0,
+    "active": false,
+    "ep_m": null,
+    "ev_mps": null,
+    "safety_stop": false,
+    "source": "test/experiments/2026-11-30_ego_codex/repeated_b2_obstacle/legacy_cv_obstacle_rep6/legacy_norm/bringup.log"
+  },
+  {
+    "run": "legacy_cv_obstacle_rep7",
+    "injection_ok": true,
+    "offers": 0,
+    "active": false,
+    "ep_m": null,
+    "ev_mps": null,
+    "safety_stop": false,
+    "source": "test/experiments/2026-11-30_ego_codex/repeated_b2_obstacle/legacy_cv_obstacle_rep7/legacy_norm/bringup.log"
+  },
+  {
+    "run": "legacy_cv_obstacle_rep8",
+    "injection_ok": true,
+    "offers": 0,
+    "active": false,
+    "ep_m": null,
+    "ev_mps": null,
+    "safety_stop": false,
+    "source": "test/experiments/2026-11-30_ego_codex/repeated_b2_obstacle/legacy_cv_obstacle_rep8/legacy_norm/bringup.log"
+  },
+  {
+    "run": "legacy_cv_obstacle_rep9",
+    "injection_ok": true,
+    "offers": 0,
+    "active": false,
+    "ep_m": null,
+    "ev_mps": null,
+    "safety_stop": false,
+    "source": "test/experiments/2026-11-30_ego_codex/repeated_b2_obstacle/legacy_cv_obstacle_rep9/legacy_norm/bringup.log"
+  }
+]

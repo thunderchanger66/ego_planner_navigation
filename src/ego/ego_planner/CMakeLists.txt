@@ -56,13 +56,25 @@ target_include_directories(traj_server PUBLIC
 ament_target_dependencies(traj_server
         ${dependencies})
 
+if(BUILD_TESTING)
+    find_package(ament_cmake_gtest REQUIRED)
+    ament_add_gtest(test_replan_prediction test/test_replan_prediction.cpp)
+    target_include_directories(test_replan_prediction PRIVATE include ${EIGEN3_INCLUDE_DIR})
+    ament_add_gtest(test_local_target_selection test/test_local_target_selection.cpp)
+    target_include_directories(test_local_target_selection PRIVATE include ${EIGEN3_INCLUDE_DIR})
+    ament_add_gtest(test_trajectory_boundary test/test_trajectory_boundary.cpp)
+    ament_target_dependencies(test_trajectory_boundary bspline_opt traj_utils)
+    ament_add_gtest(test_phase2_map test/test_phase2_map.cpp TIMEOUT 15)
+    ament_target_dependencies(test_phase2_map path_searching plan_env sensor_msgs nav_msgs rclcpp)
+endif()
+
 install(
         TARGETS ego_planner_node traj_server
         DESTINATION lib/${PROJECT_NAME}
 )
 
 install(
-        DIRECTORY launch
+        DIRECTORY launch config
         DESTINATION share/${PROJECT_NAME}/
 )
 

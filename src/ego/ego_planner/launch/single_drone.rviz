@@ -6,7 +6,7 @@ Panels:
       Expanded:
         - /Global Options1
         - /Status1
-        - /simulation_map1/Topic1
+        - /Factory static map1/Topic1
         - /drone01
         - /drone01/Planning1/goal_point1
         - /drone01/Planning1/global_path1
@@ -78,7 +78,7 @@ Visualization Manager:
       Max Intensity: 4096
       Min Color: 0; 0; 0
       Min Intensity: 0
-      Name: simulation_map
+      Name: Factory static map
       Position Transformer: XYZ
       Selectable: true
       Size (Pixels): 3
@@ -86,13 +86,25 @@ Visualization Manager:
       Style: Flat Squares
       Topic:
         Depth: 5
-        Durability Policy: Volatile
+        Durability Policy: Transient Local
         Filter size: 10
         History Policy: Keep Last
         Reliability Policy: Reliable
-        Value: /map_generator/global_cloud
+        Value: /inspection/static_map
       Use Fixed Frame: true
       Use rainbow: true
+      Value: true
+    - Class: rviz_default_plugins/Path
+      Enabled: true
+      Name: Global navigation route
+      Color: 0; 255; 127
+      Line Style: Lines
+      Topic:
+        Depth: 1
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /inspection/global_route
       Value: true
     - Class: rviz_common/Group
       Displays:
@@ -131,7 +143,7 @@ Visualization Manager:
                 {}
               Topic:
                 Depth: 5
-                Durability Policy: Volatile
+                Durability Policy: Transient Local
                 Filter size: 10
                 History Policy: Keep Last
                 Reliability Policy: Reliable
@@ -189,7 +201,7 @@ Visualization Manager:
                 Filter size: 10
                 History Policy: Keep Last
                 Reliability Policy: Reliable
-                Value: /drone_0_vis/path
+                Value: /fastlio2/lio_path
               Value: true
           Enabled: true
           Name: Planning

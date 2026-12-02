@@ -1,0 +1,16 @@
+{
+  "attempts": 10,
+  "obstacle_injection_script_success": 10,
+  "offers": 5,
+  "active_switches": 3,
+  "switch_rate": 0.3,
+  "safety_stops": 2,
+  "handover_position_error_m": {
+    "mean": 0.016171333333333333,
+    "max": 0.035377
+  },
+  "handover_velocity_error_mps": {
+    "mean": 0.11827033333333332,
+    "max": 0.245973
+  }
+}

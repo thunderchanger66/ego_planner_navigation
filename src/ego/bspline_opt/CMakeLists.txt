@@ -23,7 +23,6 @@ endforeach ()
 add_library(${PROJECT_NAME} SHARED
         src/uniform_bspline.cpp
         src/bspline_optimizer.cpp
-        src/gradient_descent_optimizer.cpp
 )
 target_include_directories(${PROJECT_NAME} PUBLIC
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
@@ -44,5 +43,12 @@ install(DIRECTORY include/
 
 ament_export_targets(export_${PROJECT_NAME} HAS_LIBRARY_TARGET)
 ament_export_dependencies(${dependencies})
+
+if(BUILD_TESTING)
+    find_package(ament_cmake_gtest REQUIRED)
+    ament_add_gtest(test_quadrotor_feasibility test/test_quadrotor_feasibility.cpp)
+    target_include_directories(test_quadrotor_feasibility PRIVATE include)
+    target_link_libraries(test_quadrotor_feasibility ${PROJECT_NAME})
+endif()
 
 ament_package()

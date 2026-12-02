@@ -1,0 +1,112 @@
+[
+  {
+    "run": "quadrotor_p2_obstacle_rep1",
+    "p2_offer": false,
+    "p2_active": false,
+    "switch_position_error_m": null,
+    "switch_velocity_error_mps": null,
+    "dynamic_obstacle_injected": true,
+    "planner_accepted": false,
+    "safety_stop": false,
+    "source_log": "test/experiments/2026-11-30_ego_codex/repeated_b3/quadrotor_p2_obstacle_rep1/quadrotor_sitl/bringup.log"
+  },
+  {
+    "run": "quadrotor_p2_obstacle_rep10",
+    "p2_offer": false,
+    "p2_active": false,
+    "switch_position_error_m": null,
+    "switch_velocity_error_mps": null,
+    "dynamic_obstacle_injected": true,
+    "planner_accepted": false,
+    "safety_stop": false,
+    "source_log": "test/experiments/2026-11-30_ego_codex/repeated_b3/quadrotor_p2_obstacle_rep10/quadrotor_sitl/bringup.log"
+  },
+  {
+    "run": "quadrotor_p2_obstacle_rep2",
+    "p2_offer": false,
+    "p2_active": false,
+    "switch_position_error_m": null,
+    "switch_velocity_error_mps": null,
+    "dynamic_obstacle_injected": true,
+    "planner_accepted": false,
+    "safety_stop": false,
+    "source_log": "test/experiments/2026-11-30_ego_codex/repeated_b3/quadrotor_p2_obstacle_rep2/quadrotor_sitl/bringup.log"
+  },
+  {
+    "run": "quadrotor_p2_obstacle_rep3",
+    "p2_offer": true,
+    "p2_active": true,
+    "switch_position_error_m": 0.035377,
+    "switch_velocity_error_mps": 0.245973,
+    "dynamic_obstacle_injected": true,
+    "planner_accepted": true,
+    "safety_stop": false,
+    "source_log": "test/experiments/2026-11-30_ego_codex/repeated_b3/quadrotor_p2_obstacle_rep3/quadrotor_sitl/bringup.log"
+  },
+  {
+    "run": "quadrotor_p2_obstacle_rep4",
+    "p2_offer": true,
+    "p2_active": true,
+    "switch_position_error_m": 0.009159,
+    "switch_velocity_error_mps": 0.079064,
+    "dynamic_obstacle_injected": true,
+    "planner_accepted": true,
+    "safety_stop": false,
+    "source_log": "test/experiments/2026-11-30_ego_codex/repeated_b3/quadrotor_p2_obstacle_rep4/quadrotor_sitl/bringup.log"
+  },
+  {
+    "run": "quadrotor_p2_obstacle_rep5",
+    "p2_offer": true,
+    "p2_active": false,
+    "switch_position_error_m": null,
+    "switch_velocity_error_mps": null,
+    "dynamic_obstacle_injected": true,
+    "planner_accepted": true,
+    "safety_stop": true,
+    "source_log": "test/experiments/2026-11-30_ego_codex/repeated_b3/quadrotor_p2_obstacle_rep5/quadrotor_sitl/bringup.log"
+  },
+  {
+    "run": "quadrotor_p2_obstacle_rep6",
+    "p2_offer": true,
+    "p2_active": true,
+    "switch_position_error_m": 0.003978,
+    "switch_velocity_error_mps": 0.029774,
+    "dynamic_obstacle_injected": true,
+    "planner_accepted": true,
+    "safety_stop": false,
+    "source_log": "test/experiments/2026-11-30_ego_codex/repeated_b3/quadrotor_p2_obstacle_rep6/quadrotor_sitl/bringup.log"
+  },
+  {
+    "run": "quadrotor_p2_obstacle_rep7",
+    "p2_offer": true,
+    "p2_active": false,
+    "switch_position_error_m": null,
+    "switch_velocity_error_mps": null,
+    "dynamic_obstacle_injected": true,
+    "planner_accepted": true,
+    "safety_stop": true,
+    "source_log": "test/experiments/2026-11-30_ego_codex/repeated_b3/quadrotor_p2_obstacle_rep7/quadrotor_sitl/bringup.log"
+  },
+  {
+    "run": "quadrotor_p2_obstacle_rep8",
+    "p2_offer": false,
+    "p2_active": false,
+    "switch_position_error_m": null,
+    "switch_velocity_error_mps": null,
+    "dynamic_obstacle_injected": true,
+    "planner_accepted": false,
+    "safety_stop": false,
+    "source_log": "test/experiments/2026-11-30_ego_codex/repeated_b3/quadrotor_p2_obstacle_rep8/quadrotor_sitl/bringup.log"
+  },
+  {
+    "run": "quadrotor_p2_obstacle_rep9",
+    "p2_offer": false,
+    "p2_active": false,
+    "switch_position_error_m": null,
+    "switch_velocity_error_mps": null,
+    "dynamic_obstacle_injected": true,
+    "planner_accepted": false,
+    "safety_stop": false,
+    "source_log": "test/experiments/2026-11-30_ego_codex/repeated_b3/quadrotor_p2_obstacle_rep9/quadrotor_sitl/bringup.log"
+  }
+]

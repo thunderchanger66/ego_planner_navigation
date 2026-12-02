@@ -26,7 +26,7 @@ COARSE_RESOLUTION = 3 * RESOLUTION
 LOWER = np.array([-50.0, -50.0, 0.45])
 UPPER = np.array([50.0, 50.0, 2.90])
 EGO_VOXEL_RESOLUTION = 0.10
-EGO_MAP_ORIGIN = np.array([-40.0, -40.0, -0.01])
+EGO_MAP_ORIGIN = np.array([-40.0, -40.0, -0.15])
 CLEARANCE = VEHICLE_RADIUS_M + SAFETY_MARGIN_M
 # EGO optimization uses a 0.65 m collision-clearance target. Match global
 # segment certification to that controller-side planning envelope so the
@@ -575,6 +575,7 @@ def ros_node(grid):
             self.home_world_xy = None
             self.gz_receipt = 0.0
             self.odom = None
+            self.odom_stamp_ns = None
             self.world_to_lidar = None
             self.static_lidar_points = None
             self.static_cloud_ready = False
@@ -585,15 +586,20 @@ def ros_node(grid):
             self.route_points = []
             self.next_index = 0
             self.next_sent = False
-            self.live_map_receipt = 0.0
+            self.live_map_stamp_ns = None
             self.last_replan_attempt = 0.0
             self.blocked_since = None
             self.last_goal_progress = 0.0
             self.progress_reference_distance = float('inf')
             self.publisher = self.create_publisher(PoseStamped, '/inspection/ego_goal', 10)
-            # EGO receives nearby static points and live FAST-LIO observations.
+            # Live FAST-LIO stays on the dynamic input; the map adapter keeps
+            # static world geometry on a separate, latched input.
             self.ego_cloud_pub = self.create_publisher(
-                PointCloud2, '/inspection/ego_cloud', 10)
+                PointCloud2, '/inspection/ego_cloud',
+                QoSProfile(depth=2, reliability=ReliabilityPolicy.BEST_EFFORT))
+            self.ego_static_pub = self.create_publisher(
+                PointCloud2, '/inspection/ego_static_cloud',
+                QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
             self.create_subscription(
                 PointCloud2, '/fastlio2/world_cloud', self.forward_live_cloud,
                 QoSProfile(depth=2, reliability=ReliabilityPolicy.BEST_EFFORT))
@@ -647,6 +653,12 @@ def ros_node(grid):
         def on_odom(self, message):
             if message.header.frame_id != 'lidar' or message.child_frame_id != 'body':
                 return
+            stamp = message.header.stamp.sec * 10**9 + message.header.stamp.nanosec
+            now_ns = self.get_clock().now().nanoseconds
+            if (stamp <= 0 or not -50_000_000 <= now_ns - stamp <= 500_000_000 or
+                    (self.odom_stamp_ns is not None and stamp <= self.odom_stamp_ns)):
+                return
+            self.odom_stamp_ns = stamp
             self.odom = message
             if self.world_to_lidar is not None or self.gz_pose is None or time.monotonic()-self.gz_receipt > 1.0:
                 return
@@ -693,12 +705,14 @@ def ros_node(grid):
             self.report(f'RViz 全局地图就绪：显示 {len(points)} 个结构点')
 
         def forward_live_cloud(self, message):
-            if message.header.frame_id == 'lidar':
+            stamp = message.header.stamp.sec * 10**9 + message.header.stamp.nanosec
+            age = self.get_clock().now().nanoseconds - stamp
+            if message.header.frame_id == 'lidar' and stamp > 0 and -50_000_000 <= age <= 500_000_000:
                 self.ego_cloud_pub.publish(message)
 
         def publish_local_static_cloud(self):
             if (self.static_lidar_points is None or self.odom is None or
-                    self.ego_cloud_pub.get_subscription_count() == 0):
+                    self.ego_static_pub.get_subscription_count() == 0):
                 return
             pos = self.odom.pose.pose.position
             lidar_position = np.array([pos.x, pos.y, pos.z])
@@ -709,7 +723,7 @@ def ros_node(grid):
             if len(local) == 0:
                 return
             header = Header(frame_id='lidar', stamp=self.get_clock().now().to_msg())
-            self.ego_cloud_pub.publish(point_cloud2.create_cloud_xyz32(header, local))
+            self.ego_static_pub.publish(point_cloud2.create_cloud_xyz32(header, local))
             if not self.static_cloud_ready:
                 self.static_cloud_ready = True
                 self.report(f'EGO 静态障碍地图已接入：当前位置附近 {len(local)} 个结构点')
@@ -827,12 +841,16 @@ def ros_node(grid):
         def on_live_map(self, message):
             if self.world_to_lidar is None or message.header.frame_id != 'lidar':
                 return
+            stamp = message.header.stamp.sec * 10**9 + message.header.stamp.nanosec
+            age = self.get_clock().now().nanoseconds - stamp
+            if stamp <= 0 or not -50_000_000 <= age <= 500_000_000:
+                return
             points = point_cloud2.read_points_numpy(
                 message, field_names=['x', 'y', 'z'], skip_nans=True)
             self.grid.replace_live_occupancy(points, self.world_to_lidar)
-            if self.live_map_receipt == 0.0:
+            if self.live_map_stamp_ns is None:
                 self.report('EGO 实时障碍地图已接入')
-            self.live_map_receipt = time.monotonic()
+            self.live_map_stamp_ns = stamp
 
         def on_goal(self, message):
             if message.header.frame_id != 'lidar':
@@ -842,6 +860,18 @@ def ros_node(grid):
             goal = np.array([p.x,p.y,p.z],dtype=float)
             if not np.isfinite(goal).all():
                 self.report('选点被拒绝：坐标含无效数值')
+                return
+            if (self.selected_goal is not None and
+                    (self.pending_goal is not None or self.next_sent) and
+                    np.linalg.norm(goal - self.selected_goal) < 1e-4):
+                return
+            if (self.selected_goal is not None and
+                    (self.pending_goal is not None or self.next_sent) and
+                    np.linalg.norm(goal - self.selected_goal) < 1e-4):
+                return
+            if (self.selected_goal is not None and
+                    (self.pending_goal is not None or self.next_sent) and
+                    np.linalg.norm(goal - self.selected_goal) < 1e-4):
                 return
             self.clear_handoff_checks()
             self.selected_goal = goal
@@ -898,9 +928,10 @@ def ros_node(grid):
             self.path_pub.publish(path)
 
         def tick(self):
-            if self.world_to_lidar is None or self.odom is None or not self.static_cloud_ready:
-                return
-            if time.monotonic() - self.live_map_receipt > 2.0:
+            now_ns = self.get_clock().now().nanoseconds
+            if (self.world_to_lidar is None or self.odom is None or not self.static_cloud_ready or
+                    self.odom_stamp_ns is None or not -50_000_000 <= now_ns - self.odom_stamp_ns <= 500_000_000 or
+                    self.live_map_stamp_ns is None or not 0 <= now_ns - self.live_map_stamp_ns <= 500_000_000):
                 return
             p = self.odom.pose.pose.position
             current_lidar = np.array([p.x,p.y,p.z])

@@ -1,0 +1,10 @@
+{
+  "attempts": 10,
+  "goal_updates_sent": 10,
+  "p2_offers": 0,
+  "active_switches": 0,
+  "switch_rate": 0.0,
+  "safety_stops": 0,
+  "position_error_m": null,
+  "velocity_error_mps": null
+}

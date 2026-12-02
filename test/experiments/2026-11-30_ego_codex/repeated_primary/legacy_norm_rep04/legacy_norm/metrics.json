@@ -1,0 +1,20 @@
+{
+  "bag": "test/experiments/2026-11-30_ego_codex/repeated_primary/legacy_norm_rep04/legacy_norm/rosbag",
+  "desired_topic_type": "controller/msg/DesiredState",
+  "actual_topic_type": "px4_msgs/msg/VehicleLocalPosition",
+  "valid_aligned_samples": 332,
+  "aligned_duration_sec": 6.663089275360107,
+  "tracking_rmse_3d_m": 0.14469451450244836,
+  "tracking_p95_3d_m": 0.2576919926393093,
+  "tracking_max_3d_m": 0.2777072790516221,
+  "final_reference_position_error_m": 0.1924342259805645,
+  "final_target_position_error_m": null,
+  "reference_speed_peak_mps": 1.515917911867911,
+  "actual_speed_peak_mps": 1.7156689203212236,
+  "reference_acceleration_peak_mps2": 1.0694145445934258,
+  "reference_jerk_peak_mps3": 4.995781327392015,
+  "controller_saturation_time_fraction": 0.0,
+  "obstacle_truth_min_distance_m": null,
+  "tracking_frame": "px4_local_ned",
+  "alignment": "linear interpolation of DesiredState at PX4 local-position rosbag receive timestamps"
+}

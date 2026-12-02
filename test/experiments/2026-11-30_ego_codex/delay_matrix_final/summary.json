@@ -1,0 +1,52 @@
+[
+  {
+    "delay_ms": 0,
+    "passed": true,
+    "status_sequence": [
+      "0",
+      "3",
+      "4",
+      "1"
+    ]
+  },
+  {
+    "delay_ms": 20,
+    "passed": true,
+    "status_sequence": [
+      "0",
+      "3",
+      "4",
+      "1"
+    ]
+  },
+  {
+    "delay_ms": 50,
+    "passed": true,
+    "status_sequence": [
+      "0",
+      "3",
+      "4",
+      "1"
+    ]
+  },
+  {
+    "delay_ms": 100,
+    "passed": true,
+    "status_sequence": [
+      "0",
+      "3",
+      "4",
+      "1"
+    ]
+  },
+  {
+    "delay_ms": 200,
+    "passed": true,
+    "status_sequence": [
+      "0",
+      "3",
+      "4",
+      "1"
+    ]
+  }
+]

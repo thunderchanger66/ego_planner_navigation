@@ -1,143 +1,115 @@
-"""Bring up PX4Ctrl with the existing FAST-LIO2 and EGO pipeline."""
-
-import os
+"""Start the calibrated MID-360 X500 SITL navigation stack."""
 from pathlib import Path
+import math
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import (DeclareLaunchArgument, ExecuteProcess, GroupAction,
-                            IncludeLaunchDescription)
+from launch.actions import DeclareLaunchArgument, ExecuteProcess, LogInfo
 from launch.conditions import IfCondition
-from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration
-from launch_ros.actions import Node, SetRemap
+from launch.substitutions import EqualsSubstitution, IfElseSubstitution, LaunchConfiguration
+from launch_ros.actions import Node
+import yaml
+
+
+def read_params(file, name):
+    with file.open(encoding='utf-8') as source:
+        return yaml.safe_load(source)[name]['ros__parameters']
+
+
+def checked_envelope(ctrl, ego, adapter):
+    keys = ('gravity_mps2', 'hover_thrust', 'min_thrust', 'max_thrust')
+    g, hover, minimum, maximum = (float(ctrl[k]) for k in keys)
+    reserve, vertical, tilt = (float(ego[f'feasibility/{k}']) for k in
+                               ('thrust_reserve_mps2', 'vertical_force_min_mps2', 'tilt_plan_deg'))
+    control_tilt, speed_guard, accel_guard, jerk_guard = (float(ctrl[k]) for k in
+        ('max_tilt_deg', 'max_tracking_speed_mps', 'max_acceleration_mps2', 'max_horizontal_jerk_mps3'))
+    v, a, j = (float(ego[f'manager/max_{k}']) for k in ('vel', 'acc', 'jerk'))
+    a_ref, j_ref = (adapter[f'max_reference_{k}'] for k in ('acceleration_mps2', 'jerk_mps3'))
+    if not all(map(math.isfinite, (g, hover, minimum, maximum, reserve, vertical, tilt,
+                                   control_tilt, speed_guard, accel_guard, jerk_guard, v, a, j, a_ref, j_ref))):
+        raise ValueError('Non-finite X500 flight capability')
+    if not (g > 0 and 0 < minimum < hover < maximum <= 1 and 0 < tilt <= control_tilt < 90 and
+            reserve >= 0 and g * minimum / hover <= vertical < g < g * maximum / hover - reserve and
+            0 < v < speed_guard and 0 < a <= min(a_ref, accel_guard) and 0 < j <= min(j_ref, jerk_guard)):
+        raise ValueError('EGO limits conflict with PX4Ctrl, the adapter, or the hover envelope')
+    return {f'feasibility/{k}': float(ctrl[k]) for k in keys}
 
 
 def generate_launch_description():
-    controller_share = get_package_share_directory('controller')
-    ego_share = get_package_share_directory('ego_planner')
-    bridge_share = get_package_share_directory('fastlio2_px4_odom_bridge')
+    controller_share = Path(get_package_share_directory('controller'))
+    config = controller_share / 'config'
+    ego_share = Path(get_package_share_directory('ego_planner'))
+    bridge_config = Path(get_package_share_directory('fastlio2_px4_odom_bridge')) / 'config'
+    controller_file = config / 'px4ctrl_gra_mid360.yaml'
+    planner_file = config / 'ego_mid360.yaml'
+    ctrl = read_params(controller_file, 'px4ctrl')
+    ego = read_params(planner_file, 'drone_0_ego_planner_node')
+    shared_time = {'use_sim_time': True}
+    adapter = {**shared_time, 'max_reference_acceleration_mps2': 1.8, 'max_reference_jerk_mps3': 5.0}
+    envelope = checked_envelope(ctrl, ego, adapter)
+    start_agent = LaunchConfiguration('start_agent')
+    start_takeoff = LaunchConfiguration('start_takeoff')
+    goal_topic = LaunchConfiguration('goal_topic')
+    start_global_route = LaunchConfiguration('start_global_route')
+    routed_goal = IfElseSubstitution(start_global_route, '/inspection/ego_goal', goal_topic)
+    routed_cloud = IfElseSubstitution(
+        EqualsSubstitution(routed_goal, '/inspection/ego_goal'),
+        '/inspection/ego_cloud', '/fastlio2/world_cloud')
     global_route = next((root / 'global_navigation' / 'world_global_route.py'
-                         for root in Path(ego_share).parents
+                         for root in controller_share.parents
                          if (root / 'global_navigation' / 'world_global_route.py').is_file()), None)
     if global_route is None:
         raise RuntimeError('Missing global_navigation/world_global_route.py in this workspace')
-
-    use_sim_time = LaunchConfiguration('use_sim_time')
-    start_agent = LaunchConfiguration('start_agent')
-    start_odom_bridge = LaunchConfiguration('start_odom_bridge')
-    start_rviz = LaunchConfiguration('start_rviz')
-    start_takeoff = LaunchConfiguration('start_takeoff')
-    start_global_route = LaunchConfiguration('start_global_route')
-    adapter_max_reference_acceleration = LaunchConfiguration('adapter_max_reference_acceleration')
-    adapter_max_reference_jerk = LaunchConfiguration('adapter_max_reference_jerk')
-    adapter_acceleration_preview = LaunchConfiguration('adapter_acceleration_preview')
-    adapter_alignment_stationary_speed = LaunchConfiguration('adapter_alignment_stationary_speed')
     agent_port = LaunchConfiguration('agent_port')
-    takeoff_altitude = LaunchConfiguration('takeoff_altitude')
-    takeoff_timeout = LaunchConfiguration('takeoff_timeout')
-    wait_for_stable_px4 = LaunchConfiguration('wait_for_stable_px4')
-    controller_params = LaunchConfiguration('controller_params')
-    odom_bridge_params = LaunchConfiguration('odom_bridge_params')
-
-    ego = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(os.path.join(
-            ego_share, 'launch', 'single_uav_gazebo.launch.py')),
-        launch_arguments={
-            'use_sim_time': use_sim_time,
-            'planning_frame': 'lidar',
-            'odom_topic': '/fastlio2/lio_odom',
-            'cloud_topic': '/inspection/ego_cloud',
-            'wait_for_stable_px4': wait_for_stable_px4,
-            'max_vel': LaunchConfiguration('ego_max_vel'),
-            'max_acc': LaunchConfiguration('ego_max_acc'),
-            'max_jerk': LaunchConfiguration('ego_max_jerk'),
-            'lambda_smooth': LaunchConfiguration('ego_lambda_smooth'),
-            'planning_horizon': LaunchConfiguration('ego_planning_horizon'),
-            'obstacle_inflation': LaunchConfiguration('ego_obstacle_inflation'),
-            'collision_clearance': LaunchConfiguration('ego_collision_clearance'),
-            'min_flight_height': LaunchConfiguration('ego_min_flight_height'),
-            'goal_tolerance': LaunchConfiguration('ego_goal_tolerance'),
-        }.items(),
-    )
-    rviz = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(os.path.join(ego_share, 'launch', 'rviz.launch.py')),
-        launch_arguments={'use_sim_time': use_sim_time}.items(),
-        condition=IfCondition(start_rviz),
-    )
-
+    trajectory_topics = [(f'planning/{topic}', f'/drone_0_planning/{topic}')
+                         for topic in ('bspline', 'switch', 'switch_status')]
+    lio = '/fastlio2/lio_odom'
     return LaunchDescription([
-        DeclareLaunchArgument('use_sim_time', default_value='true'),
-        DeclareLaunchArgument('start_agent', default_value='true',
-                              description='Set false if MicroXRCEAgent is already running'),
         DeclareLaunchArgument('agent_port', default_value='8888'),
-        DeclareLaunchArgument('start_odom_bridge', default_value='true'),
-        DeclareLaunchArgument('start_rviz', default_value='true'),
+        DeclareLaunchArgument('start_agent', default_value='true'),
         DeclareLaunchArgument('start_takeoff', default_value='true'),
-        DeclareLaunchArgument('start_global_route', default_value='true',
-                              description='Plan RViz/manual goals through the static world map'),
-        DeclareLaunchArgument('adapter_max_reference_acceleration', default_value='1.8'),
-        DeclareLaunchArgument('adapter_max_reference_jerk', default_value='5.0'),
-        DeclareLaunchArgument('adapter_acceleration_preview', default_value='0.15'),
-        DeclareLaunchArgument('adapter_alignment_stationary_speed', default_value='0.20'),
-        DeclareLaunchArgument('takeoff_altitude', default_value='0.5'),
-        DeclareLaunchArgument('takeoff_timeout', default_value='45'),
-        DeclareLaunchArgument('wait_for_stable_px4', default_value='true'),
-        DeclareLaunchArgument('controller_params',
-                              default_value=os.path.join(
-                                  controller_share, 'config', 'px4ctrl_gra_mid360.yaml')),
-        DeclareLaunchArgument('odom_bridge_params',
-                              default_value=os.path.join(
-                                  bridge_share, 'config', 'fastlio2_px4_odom_bridge.yaml')),
-        DeclareLaunchArgument('ego_max_vel', default_value='1.0'),
-        DeclareLaunchArgument('ego_max_acc', default_value='1.5'),
-        DeclareLaunchArgument('ego_max_jerk', default_value='4.0'),
-        DeclareLaunchArgument('ego_lambda_smooth', default_value='2.0'),
-        DeclareLaunchArgument('ego_planning_horizon', default_value='7.5'),
-        DeclareLaunchArgument('ego_obstacle_inflation', default_value='0.45'),
-        DeclareLaunchArgument('ego_collision_clearance', default_value='0.65'),
-        DeclareLaunchArgument('ego_min_flight_height', default_value='0.25'),
-        DeclareLaunchArgument('ego_goal_tolerance', default_value='0.05'),
-        ExecuteProcess(
-            cmd=['MicroXRCEAgent', 'udp4', '-p', agent_port],
-            name='micro_xrce_agent', output='screen', condition=IfCondition(start_agent)),
-        ExecuteProcess(
-            cmd=['python3', str(global_route)],
-            name='inspection_world_global_route', output='screen',
-            condition=IfCondition(start_global_route)),
-        GroupAction(actions=[SetRemap(src='/goal_pose', dst='/inspection/ego_goal'), ego]),
-        rviz,
-        Node(
-            package='fastlio2_px4_odom_bridge',
-            executable='fastlio2_px4_odom_bridge_node',
-            name='fastlio2_px4_odom_bridge', output='screen',
-            parameters=[odom_bridge_params, {'use_sim_time': use_sim_time}],
-            condition=IfCondition(start_odom_bridge)),
-        Node(
-            package='controller', executable='ego_position_command_adapter',
-            name='ego_position_command_adapter', output='screen',
-            parameters=[{
-                'use_sim_time': use_sim_time,
-                'command_topic': '/drone_0_planning/pos_cmd',
-                'odom_topic': '/fastlio2/lio_odom',
-                'px4_local_position_topic': '/fmu/out/vehicle_local_position_v1',
-                'desired_state_topic': '/controller/desired_state',
-                'source_frame': 'lidar',
-                'target_frame': 'px4_local_ned',
-                'max_reference_acceleration_mps2': adapter_max_reference_acceleration,
-                'max_reference_jerk_mps3': adapter_max_reference_jerk,
-                'acceleration_preview_sec': adapter_acceleration_preview,
-                'alignment_stationary_speed_mps': adapter_alignment_stationary_speed,
-            }]),
-        Node(
-            package='controller', executable='px4ctrl_node', name='px4ctrl',
-            output='screen', parameters=[controller_params, {'use_sim_time': use_sim_time}]),
-        ExecuteProcess(
-            cmd=['ros2', 'run', 'controller', 'takeoff',
-                 '--altitude', takeoff_altitude,
-                 '--wait-timeout', takeoff_timeout,
-                 '--use-sim-time', use_sim_time,
-                 '--require-ev-fusion'],
-            name='controller_takeoff', output='screen',
-            condition=IfCondition(start_takeoff)),
+        DeclareLaunchArgument('goal_topic', default_value='/goal_pose'),
+        DeclareLaunchArgument('start_global_route',
+                              default_value=EqualsSubstitution(goal_topic, '/goal_pose'),
+                              description='Start the built-in global map and route layer; disable for direct EGO tests or an external route node'),
+        DeclareLaunchArgument('start_rviz', default_value='true'),
+        LogInfo(msg=f"MID-360 X500 SITL: fixed CV/C², v/a/j={ego['manager/max_vel']}/"
+                    f"{ego['manager/max_acc']}/{ego['manager/max_jerk']}, envelope={envelope}"),
+        ExecuteProcess(cmd=['MicroXRCEAgent', 'udp4', '-p', agent_port], name='micro_xrce_agent', output='screen',
+                       condition=IfCondition(start_agent)),
+        ExecuteProcess(cmd=['python3', '-u', str(global_route)], name='inspection_world_global_route',
+                       output='screen', condition=IfCondition(start_global_route)),
+        Node(package='ego_planner', executable='ego_planner_node', name='drone_0_ego_planner_node', output='screen',
+             parameters=[str(planner_file), envelope], remappings=[*trajectory_topics,
+                 ('/goal_pose', routed_goal), ('odom_world', lio), ('grid_map/odom', lio),
+                 ('grid_map/cloud', routed_cloud),
+                 ('grid_map/static_cloud', '/inspection/ego_static_cloud'),
+                 ('grid_map/occupancy_inflate', '/drone_0_grid/grid_map/occupancy_inflate'),
+                 *[(name, f'/drone_0_plan_vis/{name}') for name in
+                   ('goal_point', 'global_list', 'init_list', 'a_star_list')]]),
+        Node(package='ego_planner', executable='traj_server', name='drone_0_traj_server', output='screen',
+             remappings=[*trajectory_topics, ('/position_cmd', '/drone_0_planning/pos_cmd'),
+                         ('planning/active_path', '/drone_0_planning/active_path'),
+                         ('planning/active_marker', '/drone_0_plan_vis/optimal_list'), ('odom_world', lio)],
+             parameters=[{**shared_time, 'planning_frame': ego['planning_frame'],
+                 'traj_server/time_forward': 1.0, 'traj_server/initial_yaw': 0.0,
+                 'replan/max_switch_lateness_sec': ego['replan/max_switch_lateness_sec']}]),
+        Node(package='tf2_ros', executable='static_transform_publisher', name='mid360_body_to_base_link',
+             arguments=['--z', '-0.08', '--yaw', str(math.pi), '--frame-id', 'body', '--child-frame-id', 'base_link'],
+             parameters=[shared_time]),
+        Node(package='tf2_ros', executable='static_transform_publisher', name='mid360_body_to_livox_frame',
+             arguments=['--frame-id', 'body', '--child-frame-id', 'livox_frame'], parameters=[shared_time]),
+        Node(package='fastlio2_px4_odom_bridge', executable='fastlio2_px4_odom_bridge_node',
+             name='fastlio2_px4_odom_bridge', output='screen', parameters=[
+                 str(bridge_config / 'fastlio2_px4_odom_bridge.yaml'), shared_time]),
+        Node(package='controller', executable='ego_position_command_adapter', output='screen', parameters=[adapter]),
+        Node(package='controller', executable='px4ctrl_node', name='px4ctrl', output='screen',
+             parameters=[str(controller_file), {**shared_time,
+                 'planner_jerk_limit_mps3': float(ego['manager/max_jerk'])}]),
+        ExecuteProcess(cmd=['ros2', 'run', 'controller', 'takeoff', '--altitude', str(ctrl['auto_takeoff_altitude_m']),
+                            '--wait-timeout', '45', '--use-sim-time', 'true', '--require-ev-fusion', '--notify-planner'],
+                       name='controller_takeoff', output='screen', condition=IfCondition(start_takeoff)),
+        Node(package='rviz2', executable='rviz2', output='screen', parameters=[shared_time],
+             arguments=['--display-config', str(ego_share / 'launch' / 'single_drone.rviz')],
+             condition=IfCondition(LaunchConfiguration('start_rviz'))),
     ])

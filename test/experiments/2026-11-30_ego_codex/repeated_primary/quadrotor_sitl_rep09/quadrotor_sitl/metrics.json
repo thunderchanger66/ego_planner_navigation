@@ -1,0 +1,20 @@
+{
+  "bag": "test/experiments/2026-11-30_ego_codex/repeated_primary/quadrotor_sitl_rep09/quadrotor_sitl/rosbag",
+  "desired_topic_type": "controller/msg/DesiredState",
+  "actual_topic_type": "px4_msgs/msg/VehicleLocalPosition",
+  "valid_aligned_samples": 359,
+  "aligned_duration_sec": 7.218390703201294,
+  "tracking_rmse_3d_m": 0.08780179172113368,
+  "tracking_p95_3d_m": 0.17317833456933163,
+  "tracking_max_3d_m": 0.18713940942179927,
+  "final_reference_position_error_m": 0.100269578476314,
+  "final_target_position_error_m": null,
+  "reference_speed_peak_mps": 1.4795267110825394,
+  "actual_speed_peak_mps": 1.6504832009602821,
+  "reference_acceleration_peak_mps2": 0.9649231130135105,
+  "reference_jerk_peak_mps3": 5.131283462817109,
+  "controller_saturation_time_fraction": 0.0,
+  "obstacle_truth_min_distance_m": null,
+  "tracking_frame": "px4_local_ned",
+  "alignment": "linear interpolation of DesiredState at PX4 local-position rosbag receive timestamps"
+}
